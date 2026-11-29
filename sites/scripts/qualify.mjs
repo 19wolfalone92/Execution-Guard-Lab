@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFile, writeFile, mkdir, cp, rename } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { send, setup } from "../test/runtime.mjs";
+import { send, setup, headers } from "../test/runtime.mjs";
 
 const out = process.argv[2] ?? ".evidence";
 await mkdir(out, { recursive:true });
@@ -21,8 +21,8 @@ async function runFixtures(cases, names, output = rows) {
     for (const fixture of cases) {
       const begin = performance.now();
       const request = `{"jsonrpc":"2.0","id":${JSON.stringify(fixture.id)},"method":"tools/call",`
-        + `"params":{"name":${JSON.stringify(fixture.tool)},"arguments":${fixture.wire_arguments}}}`;
-      const response = await send(sessions[fixture.session - 1], request);
+        + `"params":{"name":${JSON.stringify(fixture.tool)},"arguments":${fixture.wire_arguments},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}}}`;
+      const response = await send(sessions[fixture.session - 1], request, {...headers,"mcp-protocol-version":"2026-07-28","mcp-method":"tools/call","mcp-name":fixture.tool});
       const wire = await response.text();
       output.push({ id:fixture.id,status:response.status,response_bytes:Buffer.byteLength(wire),
         client_ms:Number((performance.now()-begin).toFixed(4)),wire,

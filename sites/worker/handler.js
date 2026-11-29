@@ -4,6 +4,10 @@ import { parseRequest } from "./envelope.js";
 
 const version = "1.0.4";
 const protocol = "2026-07-28";
+const versionKey = "io.modelcontextprotocol/protocolVersion";
+const capabilitiesKey = "io.modelcontextprotocol/clientCapabilities";
+const serverInfo = { name: "Execution Guard Lab", version };
+const resultMeta = { "io.modelcontextprotocol/serverInfo": serverInfo };
 const maxBody = 128 * 1024;
 const maxDiagnosticBody = 32 * 1024;
 const maxText = 4096;
@@ -65,11 +69,11 @@ if (knownTools.size !== 26 || toolSchemas.length !== knownTools.size) throw new 
 const jsonHeaders = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
 function rpc(id, result) {
-  return Response.json({ jsonrpc: "2.0", id, result }, { headers: jsonHeaders });
+  return Response.json({ jsonrpc: "2.0", id, result: { ...result, resultType: "complete", _meta: resultMeta } }, { headers: jsonHeaders });
 }
 
-function rpcError(id, code, message, status = 200) {
-  return Response.json({ jsonrpc: "2.0", id, error: { code, message } }, { status, headers: jsonHeaders });
+function rpcError(id, code, message, status = 200, data) {
+  return Response.json({ jsonrpc: "2.0", ...(id == null ? {} : { id }), error: { code, message, ...(data === undefined ? {} : { data }) } }, { status, headers: jsonHeaders });
 }
 
 function toolError(id, message, requestId) {
@@ -78,6 +82,45 @@ function toolError(id, message, requestId) {
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+// A fully headerless envelope is the pre-existing Sites adapter contract,
+// not a conforming modern MCP HTTP request. Preserve it until gateway
+// forwarding has been independently qualified. Never trust a partial or
+// conflicting set of mirrored routing headers.
+function validateMetadata(request, message) {
+  const { id, method, params } = message;
+  const headers = request.headers;
+  const meta = params?._meta;
+  const hv = headers.get("mcp-protocol-version");
+  const hm = headers.get("mcp-method");
+  const hn = headers.get("mcp-name");
+  const modern = hv !== null || hm !== null || hn !== null ||
+    [...headers.keys()].some(key => key.startsWith("mcp-param-")) ||
+    (isObject(meta) && (Object.hasOwn(meta, versionKey) || Object.hasOwn(meta, capabilitiesKey)));
+  if (!modern) return null;
+  const mismatch = () => rpcError(id, -32020, "Missing or inconsistent MCP metadata header", 400);
+  if (!hv || hm !== method) return mismatch();
+  if (!isObject(meta) || typeof meta[versionKey] !== "string") return rpcError(id, -32602, "Missing protocol metadata", 400);
+  if (hv !== meta[versionKey]) return mismatch();
+  if (hv !== protocol) return rpcError(id, -32022, "Unsupported protocol version", 400, { supported: [protocol], requested: hv });
+  if (!isObject(meta[capabilitiesKey])) return rpcError(id, -32602, "Missing client capabilities", 400);
+  if (method === "tools/call" || method === "prompts/get" || method === "resources/read") {
+    const expected = method === "resources/read" ? params?.uri : params?.name;
+    if (typeof expected !== "string" || hn === null) return mismatch();
+    let decoded = hn;
+    if (hn.startsWith("=?base64?") && hn.endsWith("?=")) {
+      try {
+        const encoded = hn.slice(9, -2);
+        if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) return mismatch();
+        const bytes = atob(encoded);
+        if (btoa(bytes) !== encoded) return mismatch();
+        decoded = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes, c => c.charCodeAt(0)));
+      } catch { return mismatch(); }
+    } else if (!/^[\x20-\x7e\t]*$/.test(hn)) return mismatch();
+    if (decoded !== expected) return mismatch();
+  } else if (hn !== null) return mismatch();
+  return null;
 }
 
 function onlyKey(args, key) {
@@ -154,7 +197,7 @@ function compute(kernel, raw, id, requestId) {
   const payload = reply.slice(1, -1) + ',"request_id":' + JSON.stringify(requestId) + '}';
   const content = JSON.stringify([{ type: "text", text: payload }]);
   const serialized = '{"jsonrpc":"2.0","id":' + JSON.stringify(id)
-    + ',"result":{"isError":false,"content":' + content + ',"structuredContent":' + payload + '}}';
+    + ',"result":{"resultType":"complete","_meta":' + JSON.stringify(resultMeta) + ',"isError":false,"content":' + content + ',"structuredContent":' + payload + '}}';
   if (encoder.encode(serialized).length > 384 * 1024) return toolError(id, "result_too_large", requestId);
   return new Response(serialized, { headers: { ...jsonHeaders, "content-type": "application/json; charset=utf-8" } });
 }
@@ -217,6 +260,10 @@ export function createWorker(kernel) {
         return new Response(null, { status: 204, headers: jsonHeaders });
       }
       if (pathname !== "/mcp") return new Response("Not found", { status: 404, headers: jsonHeaders });
+      const origin = request.headers.get("origin");
+      if (origin !== null && origin !== new URL(request.url).origin && origin !== "https://chatgpt.com") {
+        return rpcError(null, -32600, "Forbidden Origin", 403);
+      }
       if (request.method !== "POST") {
         return new Response("Method not allowed", { status: 405, headers: { ...jsonHeaders, allow: "POST" } });
       }
@@ -231,26 +278,29 @@ export function createWorker(kernel) {
       } catch {
         return rpcError(null, -32700, "Parse error", 400);
       }
-      if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") {
+      if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string" || Object.hasOwn(message, "result") || Object.hasOwn(message, "error")) {
         return rpcError(null, -32600, "Invalid request", 400);
       }
       const { id, method, params } = message;
+      if (params !== undefined && !isObject(params)) return rpcError(typeof id === "string" || Number.isSafeInteger(id) ? id : null, -32602, "Invalid params", 400);
       if (id === undefined && method.startsWith("notifications/")) {
         return new Response(null, { status: 202, headers: jsonHeaders });
       }
       if (!(typeof id === "string" && id.length <= 256) && !Number.isSafeInteger(id)) {
         return rpcError(null, -32600, "Invalid request ID", 400);
       }
+      const metadataError = validateMetadata(request, message);
+      if (metadataError) return metadataError;
       switch (method) {
         case "server/discover":
           return rpc(id, { supportedVersions: [protocol], capabilities: { tools: {} },
-            serverInfo: { name: "Execution Guard Lab", version } });
+            serverInfo });
         case "tools/list":
           return rpc(id, { tools: toolSchemas });
         case "tools/call":
           return call(request, env, ctx, payload, id, params);
         default:
-          return rpcError(id, -32601, "Method not found");
+          return rpcError(id, -32601, "Method not found", 404);
       }
     }
   };
