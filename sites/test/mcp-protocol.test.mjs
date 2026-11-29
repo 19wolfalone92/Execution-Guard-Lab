@@ -41,3 +41,5 @@ test('legacy gateway headerless envelope preserved',async()=>{const r=await work
 test('invalid params type rejected',async()=>{await check(make('tools/list',{}, {edit:m=>m.params=[]}),400,-32602)});
 test('invalid envelope cannot masquerade as request',async()=>{await check(make('tools/list',{}, {edit:m=>m.result={}}),400,-32600)});
 test('invalid id not echoed',async()=>{const b=await check(make('tools/list',{}, {edit:m=>m.id=null}),400,-32600);assert.equal(Object.hasOwn(b,'id'),false)});
+
+test("discovery and list have non-sharing mandatory cache hints",async()=>{for(const method of ["server/discover","tools/list"]){const b=await check(make(method),200);assert.equal(b.result.ttlMs,0);assert.equal(b.result.cacheScope,"private")}});

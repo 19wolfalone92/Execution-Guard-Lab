@@ -294,9 +294,9 @@ export function createWorker(kernel) {
       switch (method) {
         case "server/discover":
           return rpc(id, { supportedVersions: [protocol], capabilities: { tools: {} },
-            serverInfo });
+            serverInfo, ttlMs: 0, cacheScope: "private" });
         case "tools/list":
-          return rpc(id, { tools: toolSchemas });
+          return rpc(id, { tools: toolSchemas, ttlMs: 0, cacheScope: "private" });
         case "tools/call":
           return call(request, env, ctx, payload, id, params);
         default:
