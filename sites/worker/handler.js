@@ -161,7 +161,7 @@ function compute(kernel, raw, id, requestId) {
 
 function admissionError(id, status, requestId) {
   return Response.json({
-    jsonrpc: "2.0", id, error: { code: -32002, message: "Admission unavailable", data: { request_id: requestId } },
+    jsonrpc: "2.0", id, error: { code: -32603, message: "Admission unavailable", data: { request_id: requestId } },
   }, { status, headers: { ...jsonHeaders, "retry-after": "60" } });
 }
 
