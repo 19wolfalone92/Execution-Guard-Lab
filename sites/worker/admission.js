@@ -100,3 +100,15 @@ export async function acquire(db, lease, signal) {
   if (signal?.aborted) return { status: 503 };
   return activate(db, item);
 }
+
+// Invoke only after compute has returned or thrown. Never re-run compute or
+// reclaim RUNNING based on elapsed time. Each release already reconciles up to
+// two uncertain acknowledgements; allow two further rounds for transient D1
+// outages while this invocation still owns proof of completion.
+export async function releaseCompleted(slot) {
+  for (const delay of [0, 100, 500]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (await slot.release()) return true;
+  }
+  return false;
+}
