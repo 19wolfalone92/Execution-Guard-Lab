@@ -22,7 +22,7 @@ test('built workerd modern MCP routing, original WASM and independent SDK',async
   ['server/discover',{}, {},200,null],
   ['tools/call',call('math_calculate',{operation:'add',a:2,b:3}),{},200,null],
   ['tools/call',call('math_calculate',{operation:'divide',a:2,b:0}),{},200,null],
- ]){const r=await send(method,params,extra);const b=await r.json();assert.equal(r.status,status);if(code!==null)assert.equal(b.error.code,code);else assert.equal(b.result.resultType,'complete');if(params.name==='math_calculate'){if(params.arguments.operation==='add')assert.equal(b.result.structuredContent.result,5);else assert.equal(b.result.isError,true)}rows.push({method,status,body:b});}
+ ]){const r=await send(method,params,extra);const wire=await r.text();assert.equal(r.status,status);let b;try{b=JSON.parse(wire)}catch{assert.equal(status,403);assert.match(wire,/Invalid Origin/i);rows.push({method,status,body:wire,scope:"workerd rejected before handler"});continue}if(code!==null)assert.equal(b.error.code,code);else assert.equal(b.result.resultType,'complete');if(params.name==='math_calculate'){if(params.arguments.operation==='add')assert.equal(b.result.structuredContent.result,5);else assert.equal(b.result.isError,true)}rows.push({method,status,body:b});}
  // Test adapter forwards actual SDK headers and body unchanged, except for the
  // synthetic owner identity that the real Sites gateway normally establishes.
  const observed=[];

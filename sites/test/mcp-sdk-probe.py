@@ -47,10 +47,11 @@ async def main(url):
             # record only the observed behavior, not inferred transport evidence.
             try:
                 unknown = await client.call_tool('__unknown_lab__',{})
-                assert unknown.is_error
-                unknown_status='tool_error'
             except Exception as exc:
                 unknown_status=type(exc).__name__
+            else:
+                assert unknown.is_error
+                unknown_status='tool_error'
             print(json.dumps({'status':'PASS','sdk':version,'protocol':str(client.protocol_version),'tools':len(listed.tools),'schemas':52,'positive':positive,'negative':'division_by_zero tool error','unknown':unknown_status}))
 
 asyncio.run(main(sys.argv[1]))
