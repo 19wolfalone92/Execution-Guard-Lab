@@ -14,5 +14,10 @@
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
     "qualify": "node scripts/qualify.mjs"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.0"
+    }
   }
 }

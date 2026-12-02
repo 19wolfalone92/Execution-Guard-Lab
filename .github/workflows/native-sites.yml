@@ -34,6 +34,9 @@ jobs:
           python -m pip install --require-hashes -r ../requirements.lock
           python -B scripts/verify-source.py
           python -B scripts/prepare.py
+          mkdir -p .evidence
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          cp package-lock.json .evidence/CP69-LOCK.json
           npm ci --ignore-scripts --no-fund
           npm run build
       - name: Qualify transport, admission and Python equivalence
