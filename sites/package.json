@@ -1,6 +1,6 @@
 {
   "name": "execution-guard-lab-sites",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "type": "module",
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "0.4.2"
@@ -14,5 +14,10 @@
     "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.mjs",
     "qualify": "node scripts/qualify.mjs"
+  },
+  "overrides": {
+    "miniflare": {
+      "ws": "8.23.0"
+    }
   }
 }

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import sys
 from uuid import UUID
-from vectors import assert_equal
+from vectors import assert_equal, verify_math_wire
 
 vectors = {x['id']: x for x in json.loads(Path(sys.argv[1]).read_text())}
 raw = json.loads(Path(sys.argv[2]).read_text())['rows']
@@ -28,8 +28,7 @@ for row in raw:
     assert UUID(request_id).version == 4 and request_id not in seen
     seen.add(request_id)
     expected = case['expected']
-    if type(expected.get('result')) is int and abs(expected['result']) > 2**53-1:
-        assert actual.pop('exact_integer') == str(expected['result'])
+    expected = verify_math_wire(actual, expected, row['wire'], case['inputs'])
     assert_equal(actual, expected)
     results.append(dict(id=row['id'], tool=case['tool'], status='PASS', request_id=request_id,
                         client_ms=row['client_ms'], response_sha256=row['response_sha256'], oracle=case['oracle']))

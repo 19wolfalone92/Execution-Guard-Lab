@@ -44,6 +44,34 @@ jobs:
           npm run qualify
           npm audit --json > .evidence/NPM-AUDIT.json
           sha256sum dist/server/* > .evidence/BUILD-SHA256.txt
+      - name: Qualify CP71 local recovery reference (never deploy)
+        run: |
+          set -o pipefail
+          cd qualification/cp71
+          python -B setup.py --from-build
+          python -B qualify.py | tee qualification.log
+          python -B qualify_extra.py | tee extra.log
+          python -B qualify_numeric.py | tee numeric.log
+          python -B catalog_check.py --require-sdk
+          mkdir -p ../../.evidence/cp71
+          cp IDEMPOTENCY-TESTS.json RECOVERY-TESTS.json EXTRA-TESTS.json NUMERIC-TRANSPORT-TESTS.json CATALOG-SDK.json perf-raw.json anchor-perf.json qualification.log extra.log numeric.log numeric-wasm.stderr ../../.evidence/cp71/
+          sha256sum ../../.evidence/cp71/* > ../../.evidence/cp71-SHA256SUMS.txt
+      - name: Qualify CP72 external witness reference (never deploy)
+        run: |
+          set -o pipefail
+          cd qualification/cp71
+          python -B qualify_witness.py | tee witness.log
+          mkdir -p ../../.evidence/cp72
+          cp WITNESS-TESTS.json witness.log ../../.evidence/cp72/
+          sha256sum ../../.evidence/cp72/* > ../../.evidence/cp72-SHA256SUMS.txt
+      - name: Qualify CP73 integrated gateway and witness (never deploy)
+        run: |
+          set -o pipefail
+          cd qualification/cp71
+          python -B qualify_unified.py --require-sdk | tee unified.log
+          mkdir -p ../../.evidence/cp73
+          cp UNIFIED-TESTS.json EXACT-V2-E2E.json UNIFIED-PERF.json unified.log ../../.evidence/cp73/
+          sha256sum ../../.evidence/cp73/* > ../../.evidence/cp73-SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
