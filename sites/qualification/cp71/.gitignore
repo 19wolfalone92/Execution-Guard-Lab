@@ -8,3 +8,5 @@ perf-raw.json
 anchor-perf.json
 numeric-wasm.stderr
 *.log
+EXACT-V2-E2E.json
+UNIFIED-PERF.json

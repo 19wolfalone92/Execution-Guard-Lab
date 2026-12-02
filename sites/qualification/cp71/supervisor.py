@@ -206,6 +206,9 @@ class Supervisor:
    log=self.root/'logs'/f'{a["attempt"]}.jsonl';err=log.with_suffix('.stderr')
    with err.open('wb') as e:p=subprocess.Popen(['node',str(HERE/'wasm-child.mjs'),str(self.fd),str(log),mode],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=e,pass_fds=(self.fd,))
    self.children[a['attempt']]=p;self.child_raw[a['attempt']]=sha(raw.encode());self.ever_spawned=True;return p,log
+ def validate_wire(self,raw,wire):
+  # The negotiated gateway overrides this before terminal commit.
+  return None
  def finish(self,a,p,raw,timeout=30,fault=None):
   if self.children.get(a['attempt']) is not p or self.child_raw.get(a['attempt'])!=sha(raw.encode()):raise Unsafe('child/request binding mismatch')
   try:out,_=p.communicate(raw.encode(),timeout=timeout)
@@ -214,6 +217,7 @@ class Supervisor:
   try:
    reply=json.loads(out);wire=reply['wire'];req,_,mode,_=request_info(raw)
    if mode=='exact-v2':wire=transform(wire,req)
+   self.validate_wire(raw,wire)
    parsed=parse(wire);status='FAILED' if reply['status']!=200 or 'error' in parsed or parsed.get('result',{}).get('isError') else 'COMPLETED'
   except Exception:return self.terminal(a,'FAILED',reason='invalid computation response',fault=fault)
   return self.terminal(a,status,wire=wire,fault=fault)

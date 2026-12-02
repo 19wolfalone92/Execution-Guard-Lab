@@ -64,6 +64,14 @@ jobs:
           mkdir -p ../../.evidence/cp72
           cp WITNESS-TESTS.json witness.log ../../.evidence/cp72/
           sha256sum ../../.evidence/cp72/* > ../../.evidence/cp72-SHA256SUMS.txt
+      - name: Qualify CP73 integrated gateway and witness (never deploy)
+        run: |
+          set -o pipefail
+          cd qualification/cp71
+          python -B qualify_unified.py --require-sdk | tee unified.log
+          mkdir -p ../../.evidence/cp73
+          cp UNIFIED-TESTS.json EXACT-V2-E2E.json UNIFIED-PERF.json unified.log ../../.evidence/cp73/
+          sha256sum ../../.evidence/cp73/* > ../../.evidence/cp73-SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
