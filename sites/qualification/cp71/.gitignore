@@ -1,0 +1,10 @@
+baseline/
+__pycache__/
+candidate-local.mjs
+kernel.wasm
+*-TESTS.json
+CATALOG-SDK.json
+perf-raw.json
+anchor-perf.json
+numeric-wasm.stderr
+*.log
