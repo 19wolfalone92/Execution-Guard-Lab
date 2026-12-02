@@ -1,37 +1,25 @@
-# Execution Guard Lab 0.3.0 — PARTIAL / deployment HOLD
+# Execution Guard Lab
 
-Независимая лаборатория вычислений, анализа и проверки доказательств. В составе **23 инструмента** (без новых инструментов). Сохраняет ядро 0.2.0; исправлена ошибочная граница выходной схемы `workflow_validate`. Исходные ZIP 0.1.0 и 0.2.0 включены в неизменном виде. Не связана с Production Execution Guard Pro, D1, KV, GitHub writes или торговыми системами.
+Independent bounded deterministic computation and verification service for ChatGPT MCP.
 
-## Что проверено
+**Production: 1.0.3. Candidate: 1.0.4 (unpublished; draft PR #2; release HOLD).**
+The production statement is scoped to the most recent direct health observation on 2026-12-02, not a continuous deployment assertion. Do not deploy or merge on the basis of local tests alone.
 
-- Исходный архив: 85 824 байта, SHA-256 `244aa5b93c99b5b195f9421cdc043b9cad670930f35b9110e2f87a13d49b6578`, 26 файлов, 25 хешей манифеста и CRC подтверждены.
-- 269 исходных тестов повторены, 96 stdio и 98 HTTP записей воспроизведены.
-- Финальные 364/364 pytest (269 прежних и 95 новых), без пропусков. 121 фактический запрос к отдельному локальному TLS-процессу; 47 положительных вызовов tools/call, 23 различных инструмента. 23 полных результата совпадают с зафиксированными ответами 0.2.0 и проверены по исходным эталонным полям. 23 отрицательных инструментальных случая. Проверки лимитов и отключения клиента дополнительно на ASGI-уровне.
-- Новый `secure_http.py`: stateless Streamable HTTP на `/mcp`, TLS, OAuth resource metadata, pinned RS256 public key, ограничение owner/client/issuer/audience/scope/TTL, строгий JSON, размер 128 KiB, 4 одновременно, 180 запросов/60 секунд, 5 секунд на приём тела. Протоколы 2025-03-26, 2025-06-18, 2025-11-25; более новая версия согласуется назад. Полноценный MCP SDK и современный 2026 handshake не проверены.
+## Current implementation
 
-## Критические ограничения
+The supported native Sites path is [`sites/`](sites/README.md): CPython 3.13.17 compiled to WebAssembly, WASI, JavaScript Worker, 23 bounded Python functions and 3 native diagnostics. There is no arbitrary code execution, remote filesystem, network access from the computation registry, or persistent project memory. Access is private through the authorized Sites gateway. Admission is transactional D1, four active operations and 160 admissions/60 seconds. RUNNING is never reclaimed by time alone.
 
-**Не публиковать текущую локально испытанную среду в интернет.** В установленном Python есть известные advisory для PyJWT 2.13.0 и cryptography 46.0.4. Тесты выполнены только с синтетическими ключами на loopback. `requirements-runtime.txt` содержит целевые обновлённые версии; их установка заблокирована доступом к пакетам. `production_preflight.py` отказывается запускать сервис на несовпадающей среде. Это не заменяет актуальный аудит зависимостей.
+- [Tool catalog and input/output schemas](sites/worker/catalog.json) (23 core tools; three diagnostics in `sites/worker/handler.js`).
+- [Native architecture, build and integration](sites/README.md).
+- [Precision and MCP number representation](sites/PRECISION.md).
+- [Security, recovery, release evidence and rollback gates](sites/OPERATIONS.md).
+- [Candidate changelog](sites/CHANGELOG.md).
+- [Pinned dependencies](sites/runtime/deps.json), [source validation](sites/scripts/verify-source.py), [CI](.github/workflows/native-sites.yml).
 
-Официальный Python SDK 1.30.0 недоступен: pip не нашёл пакет, DNS PyPI недоступен, прямая загрузка опубликованного wheel не удалась. `sdk_probe.py` подготовлен по документации v1; его реальный SDK-run не выполнен. Нет выделенного удалённого хоста, действующего issuer, публичного TLS URL, зарегистрированного подключения Lab. **L3-local = 23; L3-remote/L4/L5/L6 = 0.**
+Build in the documented Linux x86-64, Python 3.13.17 / Node 24 environment. Existing native CI tests source identity, schema equivalence, real reactor and MCP transport. The local and historical tests do not establish hosted ACL, termination authority, D1 recovery or rollback.
 
-## Состав и воспроизведение
+`lab.py`, `extensions.py` and `integrated/core/src/optimized.py` are canonical sources; the native guest mirrors them. Earlier local, HTTP, OAuth, and cloud-runtime files and reports are historical unless explicitly qualified for the native Sites path. The historical 0.3.0 root README is preserved in [the previous revision](https://github.com/19wolfalone92/Execution-Guard-Lab/blob/5ccf090a3d89e2b35014bf2ed64db93ffcc169d1/README.md). Historical acceptance files and manifests must not be interpreted as current release approval.
 
-- `lab.py`, `extensions.py` — исходная функциональность; `lab.py` и `http_lab.py` также сохраняют старый локальный 0.2 regression transport, не предназначенный для сети.
-- `secure_http.py`, `production_preflight.py`, `Dockerfile`, `compose.yaml` — кандидат 0.3.0 для выделенного хоста. Compose по умолчанию публикует только loopback. Сборка Docker не выполнена: Docker отсутствует в текущей среде.
-- `test_secure_http.py`, `run_local_tls_fixture.py` — исключительно синтетическая loopback TLS-квалификация. Тестовый launcher не попадает в Docker image. Не использовать для публичного развёртывания.
-- `BASELINE_RERUN.txt`, `BASELINE_RERUN_RPC.json`, `TEST_RESULTS_030.txt`, `TESTS_030.xml`, `SECURE_HTTP_EVIDENCE.json` — фактические журналы, не содержат JWT/заголовков Authorization.
-- `MCP_SCHEMAS.json`, `TOOL_REGISTRY.json`, `QUALIFICATION_MATRIX.csv`, `PERMISSION_MATRIX.csv`, `ACCEPTANCE.json` — текущие схемы, матрицы и реестр. `historical_0_2/` — исторические документы, не текущие результаты.
-- `SDK_INSTALL_ATTEMPT.txt`, `SDK_IMPORT_CHECK.txt`, `PATCHED_DEPENDENCIES_ATTEMPT.txt`, `PRODUCTION_PREFLIGHT.txt` — реальные причины блокировки.
-- `DEPLOYMENT.md`, `CONNECTION.md`, `SECURITY.md`, `REPORT.md` — инструкции, ограничения и отчёт.
+## Trust model
 
-В изолированной тестовой среде с установленными квалифицированными зависимостями:
-
-```sh
-python -m pip install -r requirements-test.txt
-python -m pytest -q
-python qualify.py > rerun-local.json
-python scripts/verify.py ACCEPTANCE.json
-```
-
-Для воспроизведения исторической 0.2.0 распаковать отдельно `BASELINE-0.2.0.zip` и проверить его `MANIFEST.sha256`. Для проверки официальным SDK после установки: `python -m pip install -r requirements-sdk.txt`, `python sdk_probe.py --check-install`; далее следовать `DEPLOYMENT.md`. Не публиковать сервис при FAIL/BLOCKED обязательных проверок.
+Lab verifies supplied values and content integrity. Matching hashes or declared PASS statuses do not prove external execution. Obtain current CI/runtime evidence independently through an authorized connector; pin the repository, commit/tree and run identity; verify the artifact bytes; then record the scoped findings in Execution Guard Pro. Unverified mandatory criteria block release. See `sites/OPERATIONS.md`.

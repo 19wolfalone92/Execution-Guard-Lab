@@ -45,7 +45,18 @@ def compute(raw):
         src = args.get('source')
         if isinstance(src, str) and len(src) <= 16_000:
             bounded_source(src)
-    return call(name, args)
+    result = call(name, args)
+    # JSON's number type does not distinguish an integer-valued decimal or
+    # exponent token from an integer token. For wide exact +, -, * results,
+    # recover integer precision for integral binary64 operands (all within
+    # the existing +/- 1e12 input range). Leave ordinary and fractional results
+    # and division untouched, including signed zero.
+    if name == 'math_calculate' and args['operation'] != 'divide' and abs(result['result']) > 2**53-1:
+        a, b = args['a'], args['b']
+        if a == int(a) and b == int(b):
+            x, y = int(a), int(b)
+            result['result'] = {'add': x+y, 'subtract': x-y, 'multiply': x*y}[args['operation']]
+    return result
 
 def dispatch(raw):
     remaining = MAX_LINES

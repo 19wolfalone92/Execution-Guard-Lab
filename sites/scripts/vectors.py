@@ -1,6 +1,7 @@
 """Reconstruct the integrated 115 and produce independent expected values."""
 import csv
 from fractions import Fraction
+from decimal import Decimal
 import hashlib
 import io
 import json
@@ -189,6 +190,24 @@ def extended_cases():
     }, 'Analytical AST shape for inert input'
 
 
+    # CP69: exact large results at transport integer limits, including float
+    # and decimal spellings of integral operands. The Fraction oracle is
+    # independent of the site's dispatch and the wire verifier uses Decimal.
+    for a,b in [(2147483648,1),(4294967296,1),(134217728,67108864),
+                (2147483648,4294967296),(-2147483648,4294967296),
+                (-2147483648,4294967297),(4294967296,4294967296),
+                (999999999999,999999999999),(10**12,10**12),
+                (999999999999.0,999999999999.0),(1e12,-1e12)]:
+        args={'operation':'multiply','a':a,'b':b}
+        yield 'math_calculate',args,exact_math('math_calculate',args),'Independent exact integer and binary64 transport oracle'
+    for vals in ([i/7 for i in range(256)],
+                 [i if i%3 else i/11 for i in range(256)],
+                 [1e12,-1e12,0.1,-0.1,math.ulp(0.0)]*51+[0.0]):
+        for w in (16,64,128,240):
+            args={'values':vals,'window':w}
+            yield 'time_series_analyze',args,exact_math('time_series_analyze',args),'Independent Fraction rolling mean oracle'
+
+
 def generate():
     corpus = cases()
     base = {c['name']:c['expected'] for c in corpus if c['case']=='baseline'}
@@ -236,6 +255,32 @@ def assert_equal(actual, expected):
     else:
         assert actual == expected and (type(expected) is not bool or type(actual) is bool), (actual,expected)
 
+def verify_math_wire(obj, expected, wire, inputs):
+    """For wide integer tokens, verify both exact string and exact JSON decimal.
+
+    Binary64 client values are approximate outside the safe integer range; do
+    not let an approximate comparison replace verification of the full digits.
+    """
+    value = expected.get('result')
+    if inputs.get('operation') in ('add','subtract','multiply') and all(
+            type(inputs.get(k)) in (int,float) and inputs[k] == int(inputs[k]) for k in ('a','b')):
+        x,y = int(inputs['a']),int(inputs['b'])
+        exact = {'add':x+y,'subtract':x-y,'multiply':x*y}[inputs['operation']]
+        if abs(exact) > 2**53-1:
+            assert_equal(float(exact),float(value))
+            value = exact
+    if type(value) is int and abs(value) > 2**53-1:
+        assert obj.pop('exact_integer') == str(value)
+        raw = json.loads(wire, parse_float=Decimal)['result']
+        assert raw['structuredContent']['result'] == value
+        assert json.loads(raw['content'][0]['text'], parse_float=Decimal)['result'] == value
+        if value < -2**63 or value > 2**63-1:
+            assert type(raw['structuredContent']['result']) is Decimal
+            assert obj['result'] == float(value)
+            return {**expected, 'result': float(value)}
+        return {**expected, 'result': value}
+    return expected
+
 def compare(path, fixtures, out):
     revision = json.loads(Path(path).read_text())
     vectors = {case['id']:case for case in json.loads(Path(fixtures).read_text())}
@@ -257,8 +302,7 @@ def compare(path, fixtures, out):
                 obj = inner['structuredContent']
                 assert json.loads(inner['content'][0]['text']) == obj
                 request_id = obj.pop('request_id')
-                if type(expected.get('result')) is int and abs(expected['result'])>2**53-1:
-                    assert obj.pop('exact_integer') == str(expected['result'])
+                expected = verify_math_wire(obj, expected, r['wire'], case['inputs'])
                 assert_equal(obj,expected)
             from uuid import UUID
             assert UUID(request_id).version == 4 and request_id not in unique

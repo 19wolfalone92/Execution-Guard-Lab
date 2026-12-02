@@ -189,11 +189,24 @@ async function diagnostic(id, params, request_id) {
 const encoder = new TextEncoder();
 const home = '<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Execution Guard Lab</title><main><h1>Execution Guard Lab</h1><p>Версия 1.0.4 · 23 вычислительных и 3 диагностических инструмента MCP</p></main></html>';
 
-function compute(kernel, raw, id, requestId) {
-  const reply = kernel.call(raw, requestId);
+// Preserve exact integer decimal digits without forcing clients to decode an
+// integer token outside signed 64-bit range. The exponent is an exact JSON
+// number representation; binary64 clients must use exact_integer for exactness.
+function interoperableMath(reply) {
+  const m = /^\+\{"result":(-?[0-9]{1,25}),"exact_integer":"(-?[0-9]{1,25})"\}$/.exec(reply);
+  if (!m) return reply;
+  if (m[1] !== m[2]) throw new Error("inconsistent_exact_integer");
+  const value = BigInt(m[1]);
+  if (value >= -(1n << 63n) && value <= (1n << 63n) - 1n) return reply;
+  return '+{"result":' + m[1] + 'e0,"exact_integer":' + JSON.stringify(m[2]) + '}';
+}
+
+function compute(kernel, raw, id, requestId, name) {
+  let reply = kernel.call(raw, requestId);
+  if (name === "math_calculate") reply = interoperableMath(reply);
   if (reply.startsWith("-")) return toolError(id, reply.slice(1), requestId);
   if (!reply.startsWith("+{") || !reply.endsWith("}")) throw new Error("invalid_kernel_output");
-  // Preserve the exact numeric lexemes in both wire results and the text block.
+  // Preserve the same exact decimal value in both wire results and text.
   const payload = reply.slice(1, -1) + ',"request_id":' + JSON.stringify(requestId) + '}';
   const content = JSON.stringify([{ type: "text", text: payload }]);
   const serialized = '{"jsonrpc":"2.0","id":' + JSON.stringify(id)
@@ -227,7 +240,7 @@ export function createWorker(kernel) {
       let result;
       try {
         if (names.has(params.name)) {
-          result = compute(kernel, payload.text, id, requestId);
+          result = compute(kernel, payload.text, id, requestId, params.name);
         } else if (payload.size > maxDiagnosticBody) {
           result = rpcError(id, -32600, "Diagnostic request too large", 413);
         } else {
